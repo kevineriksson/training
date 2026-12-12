@@ -31,8 +31,16 @@ export default async function BodyPage() {
       {latest ? (
         <div className="flex flex-col gap-3 rounded-md border border-border p-4">
           <div>
-            <p className="text-xs text-muted-foreground">Trend weight</p>
-            <p className="font-mono text-3xl tabular-nums">{latest.trendKg.toFixed(1)} kg</p>
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="text-xs text-muted-foreground">Trend weight</p>
+                <p className="font-mono text-3xl tabular-nums">{latest.trendKg.toFixed(1)} kg</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-muted-foreground">Last weigh-in · {latest.date.slice(5)}</p>
+                <p className="font-mono text-xl tabular-nums">{latest.weightKg.toFixed(1)} kg</p>
+              </div>
+            </div>
             {delta !== null && (
               <p className="mt-1 text-sm" style={{ color: delta <= 0 ? "var(--on-target)" : "var(--drift-amber)" }}>
                 {delta > 0 ? "+" : ""}
@@ -59,7 +67,7 @@ export default async function BodyPage() {
         </div>
       )}
 
-      <WeighInForm />
+      <WeighInForm recent={weighIns.slice(-3).map((w) => ({ date: w.date, weightKg: w.weightKg }))} />
 
       {trend.length > 0 && (
         <div className="flex flex-col gap-2">

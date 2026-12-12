@@ -81,8 +81,16 @@ export default async function TodayPage() {
       {/* Trend weight */}
       {latest ? (
         <div className="rounded-md border border-border p-4">
-          <p className="text-xs text-muted-foreground">Trend weight</p>
-          <p className="font-mono text-2xl tabular-nums">{latest.trendKg.toFixed(1)} kg</p>
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Trend weight</p>
+              <p className="font-mono text-2xl tabular-nums">{latest.trendKg.toFixed(1)} kg</p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-muted-foreground">Last weigh-in · {latest.date.slice(5)}</p>
+              <p className="font-mono text-lg tabular-nums">{latest.weightKg.toFixed(1)} kg</p>
+            </div>
+          </div>
           {delta !== null && (
             <p className="text-sm" style={{ color: delta <= 0 ? "var(--on-target)" : "var(--drift-amber)" }}>
               {delta > 0 ? "+" : ""}
