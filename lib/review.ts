@@ -19,7 +19,9 @@ import {
   type AdherenceBand,
 } from "@/lib/formulas";
 import { isKcalOnTarget, isProteinHit, resolveTargetForDate, cycledTarget } from "@/lib/nutrition";
-import { diaryForDate, dayTypeFor, programDayInfoFor, PROFILE } from "@/lib/nutrition-day";
+import { diaryForDate, dayTypeFor, PROFILE } from "@/lib/nutrition-day";
+import { programWeekShape } from "@/lib/session-day";
+import { isTrainingSession, plannedSessionsForWeek } from "@/lib/training-days";
 import {
   adherenceInputsFrom,
   dayStreak,
@@ -191,18 +193,20 @@ export async function buildReview(weekStartDate: string): Promise<ReviewData> {
     where: { date: { gte: weekStartDate, lte: weekEnd } },
     include: { setLogs: { include: { exercise: true } } },
   });
-  const sessionsDone = sessions.filter((s) => !s.wasSkipped).length;
+  // Real training only: finished, or with working sets logged. A session opened and abandoned
+  // without a set isn't a workout done.
+  const sessionsDone = sessions.filter((s) =>
+    isTrainingSession({ wasSkipped: s.wasSkipped, endedAt: s.endedAt, workingSets: s.setLogs.filter((l) => !l.isWarmup).length })
+  ).length;
   const skippedCount = sessions.filter((s) => s.wasSkipped).length;
   const hardSets = sessions.reduce((sum, s) => sum + s.setLogs.filter((l) => !l.isWarmup).length, 0);
 
   const program = await prisma.program.findFirst({ orderBy: { importedAt: "desc" } });
-  // Only days the programme actually schedules count as planned — a week before the block
-  // starts has nothing planned, and scoring it out of seven would be nonsense.
-  let sessionsPlanned = 0;
-  for (const date of dates) {
-    const info = await programDayInfoFor(date);
-    if (info.inProgram && !info.isRestDay) sessionsPlanned++;
-  }
+  // The program advances on completed workouts, so which weekdays you lift is up to you — what
+  // it asks for is a number of sessions a week. Weeks before it starts or after it's finished
+  // ask for none, and scoring those out of five would be nonsense.
+  const shape = await programWeekShape();
+  const sessionsPlanned = shape ? plannedSessionsForWeek(dates, shape) : 0;
 
   const seriesByExercise = new Map<string, { date: string; e1rm: number }[]>();
   for (const session of sessions) {

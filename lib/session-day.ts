@@ -1,6 +1,7 @@
 import { differenceInCalendarDays, parseISO, format } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { nextTrainingDay } from "@/lib/program-progress";
+import type { ProgramWeekShape } from "@/lib/training-days";
 
 export type TodaysProgramDay =
   | { status: "no_program" }
@@ -28,17 +29,11 @@ async function fetchProgramDay(id: string) {
   });
 }
 
-/** The workout to do next. Progress is driven by completions, not the calendar: finishing a
- * session (or deliberately skipping it) moves you on to the next training day, and nothing
- * else does — miss a few days and the same workout is still waiting. A session that was
- * started but never finished doesn't count, so closing the logger without tapping Finish
- * keeps that workout up next. */
-export async function getTodaysProgramDay(): Promise<TodaysProgramDay> {
+/** Everything progression needs: the program, its days in order, and the sessions that moved it
+ * on. A session moves the program on once it's finished or deliberately skipped. */
+async function loadProgress() {
   const program = await prisma.program.findFirst({ orderBy: { importedAt: "desc" } });
-  if (!program) return { status: "no_program" };
-
-  const today = new Date();
-  const dateStr = format(today, "yyyy-MM-dd");
+  if (!program) return null;
 
   const [days, doneSessions] = await Promise.all([
     prisma.programDay.findMany({
@@ -54,16 +49,38 @@ export async function getTodaysProgramDay(): Promise<TodaysProgramDay> {
     }),
   ]);
 
+  const sequence = days.map((d) => ({
+    id: d.id,
+    weekNumber: d.programWeek.weekNumber,
+    dayIndex: d.dayIndex,
+    isRestDay: d.isRestDay,
+  }));
+  const next = nextTrainingDay(
+    sequence,
+    doneSessions.flatMap((s) => (s.programDayId ? [s.programDayId] : []))
+  );
+  return { program, sequence, doneSessions, next };
+}
+
+/** The workout to do next. Progress is driven by completions, not the calendar: finishing a
+ * session (or deliberately skipping it) moves you on to the next training day, and nothing
+ * else does — miss a few days and the same workout is still waiting. A session that was
+ * started but never finished doesn't count, so closing the logger without tapping Finish
+ * keeps that workout up next. */
+export async function getTodaysProgramDay(): Promise<TodaysProgramDay> {
+  const progress = await loadProgress();
+  if (!progress) return { status: "no_program" };
+  const { program, doneSessions, next } = progress;
+
+  const today = new Date();
+  const dateStr = format(today, "yyyy-MM-dd");
+
   // The start date only gates the very first session; once you've begun, completions alone move you on.
   if (doneSessions.length === 0) {
     const daysUntilStart = differenceInCalendarDays(parseISO(program.startDate), today);
     if (daysUntilStart > 0) return { status: "not_started", program, daysUntilStart };
   }
 
-  const next = nextTrainingDay(
-    days.map((d) => ({ id: d.id, weekNumber: d.programWeek.weekNumber, dayIndex: d.dayIndex, isRestDay: d.isRestDay })),
-    doneSessions.flatMap((s) => (s.programDayId ? [s.programDayId] : []))
-  );
   if (!next) return { status: "finished", program };
 
   const day = await fetchProgramDay(next.id);
@@ -75,6 +92,23 @@ export async function getTodaysProgramDay(): Promise<TodaysProgramDay> {
   const completedToday = finishedToday?.programDay ? { label: finishedToday.programDay.label } : null;
 
   return { status: "found", date: dateStr, program, day, completedToday };
+}
+
+/** How many sessions a week the imported program asks for, and over which dates — for the
+ * weekly review's "sessions planned". Null when no program is imported. */
+export async function programWeekShape(): Promise<ProgramWeekShape | null> {
+  const progress = await loadProgress();
+  if (!progress) return null;
+  const { program, sequence, doneSessions, next } = progress;
+
+  const trainingDays = sequence.filter((d) => !d.isRestDay).length;
+  const trainingDaysPerWeek = program.weeksTotal > 0 ? Math.round(trainingDays / program.weeksTotal) : 0;
+
+  const doneDates = doneSessions.map((s) => s.date).sort();
+  const startDate = doneDates.length > 0 && doneDates[0] < program.startDate ? doneDates[0] : program.startDate;
+  const finishedOn = next === null && doneDates.length > 0 ? doneDates[doneDates.length - 1] : null;
+
+  return { startDate, trainingDaysPerWeek, finishedOn };
 }
 
 export function estimateSessionMinutes(

@@ -1,4 +1,3 @@
-import { differenceInCalendarDays, parseISO } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import {
   cycledTarget,
@@ -13,40 +12,32 @@ import { bmrKatchMcArdle, bmrMifflinMale, leanMassKg, tdeeStatic, targetKcal, pr
 
 export const PROFILE = { heightCm: 186, age: 24, bodyFatPct: 20, activityMultiplier: 1.6, fallbackWeightKg: 82 };
 
-export interface ProgramDayInfo {
-  /** False when no program is imported, or the date falls outside the programme's 12 weeks. */
-  inProgram: boolean;
-  isRestDay: boolean;
-}
-
-/** Locates a date within the imported programme. Dates outside it are genuinely unscheduled —
- * callers must not treat them as lifting days, or a pre-start week counts seven planned
- * sessions against a five-day split. */
-export async function programDayInfoFor(date: string): Promise<ProgramDayInfo> {
-  const program = await prisma.program.findFirst({ orderBy: { importedAt: "desc" } });
-  if (!program) return { inProgram: false, isRestDay: false };
-
-  const diffDays = differenceInCalendarDays(parseISO(date), parseISO(program.startDate));
-  if (diffDays < 0) return { inProgram: false, isRestDay: false };
-
-  const weekNumber = Math.floor(diffDays / 7) + 1;
-  const dayIndex = (diffDays % 7) + 1;
-  if (weekNumber > program.weeksTotal) return { inProgram: false, isRestDay: false };
-
-  const day = await prisma.programDay.findFirst({
-    where: { dayIndex, programWeek: { programId: program.id, weekNumber } },
-    select: { isRestDay: true },
+/** True once real training happened on that date: a session finished, or working sets logged
+ * in one (Finish is easy to forget). Skipped sessions and ones abandoned without a set don't
+ * count — the same rule as isTrainingSession in lib/training-days.ts. */
+export async function trainedOn(date: string): Promise<boolean> {
+  const count = await prisma.workoutSession.count({
+    where: {
+      date,
+      wasSkipped: false,
+      OR: [{ endedAt: { not: null } }, { setLogs: { some: { isWarmup: false } } }],
+    },
   });
-  if (!day) return { inProgram: false, isRestDay: false };
-  return { inProgram: true, isRestDay: day.isRestDay };
+  return count > 0;
 }
 
-/** Training vs rest for calorie cycling. Outside the programme there's no split to follow, so
- * the flat training-day target is the safe default — it never under-feeds a real training day. */
+/** Training vs rest for calorie cycling, from the training you actually did. The program now
+ * advances on completed workouts, so the spreadsheet's day-of-week layout no longer says which
+ * days you lift. A day becomes a training day once you've trained; until then it's a rest day —
+ * so this morning shows rest targets, and they step up once the session is logged. On a cut,
+ * eating to training numbers on a day that ends up a rest day is the costlier mistake.
+ *
+ * With no program imported there's nothing to log against, so the flat training-day target is
+ * the safe default — it never under-feeds a real training day. */
 export async function dayTypeFor(date: string): Promise<DayType> {
-  const info = await programDayInfoFor(date);
-  if (!info.inProgram) return "training";
-  return info.isRestDay ? "rest" : "training";
+  const program = await prisma.program.findFirst({ select: { id: true }, orderBy: { importedAt: "desc" } });
+  if (!program) return "training";
+  return (await trainedOn(date)) ? "training" : "rest";
 }
 
 export interface DayTargets {
