@@ -2,13 +2,19 @@
  * Hand-rolled service worker.
  *
  * Three caching strategies, picked by what the request is for:
- *  - App shell / pages: network-first, falling back to cache. A basement gym with no signal
- *    should open the app instantly; a good connection should still show fresh data.
+ *  - Pages: network-first, falling back to cache. A basement gym with no signal should open
+ *    the app instantly; a good connection should still show fresh data.
+ *  - Page data for in-app navigation (Next.js RSC requests): never cached. Serving these
+ *    cache-first (v1) froze every tab on the first response it ever got — logged sets and the
+ *    next workout never appeared, which looked like the app ignoring taps. Offline, a failed RSC
+ *    fetch makes Next fall back to a full navigation, which the page cache then answers.
+ *  - Build output (/_next/static, content-hashed) and icons: cache-first.
  *  - Exercise images: cache-first and permanent. They're immutable public-domain stills.
  *  - Mutating API calls: never cached — those go through the IndexedDB write queue instead,
  *    which is what actually guarantees no lost sets.
  */
-const VERSION = "v1";
+// Bumping this deletes every older cache on activate — v1's caches hold stale page data.
+const VERSION = "v2";
 const SHELL_CACHE = `minmax-shell-${VERSION}`;
 const IMAGE_CACHE = `minmax-images-${VERSION}`;
 const PAGE_CACHE = `minmax-pages-${VERSION}`;
@@ -55,7 +61,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  event.respondWith(cacheFirst(request, SHELL_CACHE));
+  // In-app navigation data must always be live.
+  if (url.searchParams.has("_rsc") || request.headers.get("RSC") === "1") return;
+
+  // Only immutable, content-hashed build output and static icons are safe to serve from cache.
+  if (
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname === "/manifest.webmanifest"
+  ) {
+    event.respondWith(cacheFirst(request, SHELL_CACHE));
+  }
 });
 
 async function cacheFirst(request, cacheName) {

@@ -24,8 +24,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className="dark h-full antialiased"
     >
-      <body className="flex min-h-full flex-col" style={{ touchAction: "manipulation" }}>
-        <main className="mx-auto w-full max-w-md flex-1 pb-16">{children}</main>
+      {/* Added to the home screen, the black-translucent status bar draws the page underneath the
+          clock and Dynamic Island, so the top inset has to be padded explicitly. */}
+      <body
+        className="flex min-h-full flex-col"
+        style={{ touchAction: "manipulation", paddingTop: "env(safe-area-inset-top)" }}
+      >
+        <main className="mx-auto w-full max-w-md flex-1 pb-(--nav-h)">{children}</main>
         <BottomNav />
         <ServiceWorkerRegistrar />
       </body>

@@ -250,10 +250,15 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
   const totalWorkingSets = exercises.reduce((sum, e) => sum + e.workingSets, 0);
 
   return (
-    <div className="flex flex-col gap-4 p-4 pb-28" {...swipeHandlers}>
+    <div className={`flex flex-col gap-3 p-4 ${restTimer.isActive ? "pb-40" : "pb-20"}`} {...swipeHandlers}>
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm text-muted-foreground">{dayLabel}</p>
+          <p className="text-sm text-muted-foreground">
+            {dayLabel} ·{" "}
+            <span className="font-mono tabular-nums">
+              {totalChecked} / {totalWorkingSets} sets
+            </span>
+          </p>
           <h1 className="text-lg font-semibold">
             {currentIndex + 1} / {exercises.length}
           </h1>
@@ -276,11 +281,7 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
         </div>
       </div>
 
-      <p className="font-mono text-xs text-muted-foreground tabular-nums">
-        {totalChecked} / {totalWorkingSets} sets done
-      </p>
-
-      <div className="rounded-md border border-border p-4">
+      <div className="rounded-md border border-border p-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-lg font-semibold">{active.name}</p>
@@ -331,21 +332,21 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
         {ex.notes && <p className="mt-2 text-xs text-muted-foreground">{ex.notes}</p>}
 
         {ex.imagePaths.length > 0 && (
-          <div className="mt-3">
+          <div className="relative mt-3">
             <ExerciseImage
               imagePaths={ex.imagePaths}
               index={imageIndex}
               alt={active.name}
-              className="h-44 w-full rounded-md object-cover"
+              className="h-32 w-full rounded-md object-cover"
             />
             {ex.imagePaths.length > 1 && (
-              <div className="mt-2 flex gap-2">
+              <div className="absolute bottom-2 left-2 flex gap-1">
                 {["Start", "End"].map((label, i) => (
                   <button
                     key={label}
                     type="button"
                     onClick={() => setImageIndex(i)}
-                    className="min-h-12 flex-1 rounded-md border text-xs"
+                    className="min-h-9 rounded-full border bg-black/70 px-3 text-xs"
                     style={{
                       touchAction: "manipulation",
                       borderColor: imageIndex === i ? "var(--on-target)" : "var(--border)",
@@ -360,89 +361,93 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
           </div>
         )}
 
-        <div className="mt-4 flex flex-col gap-3">
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="-mb-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span className="w-4" />
+            <span className="flex-1 text-center">kg</span>
+            <span className="flex-1 text-center">reps</span>
+            <span className="w-11" />
+          </div>
           {rows.map((row) => {
             const isHold = isLastSetTechnique && ex.intensityTechnique === "STATIC_HOLD" && row.setIndex === ex.workingSets - 1;
             const lastWeekSet = ex.lastWeek[row.setIndex];
             return (
-              <div key={row.id} className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="w-5 font-mono text-xs text-muted-foreground">{row.setIndex + 1}</span>
-                  <span className="w-10 text-xs text-muted-foreground">Weight</span>
-                  <button
-                    type="button"
-                    disabled={row.checked}
-                    onClick={() => updateRow(row.setIndex, { weightKg: String(Math.max(0, Number(row.weightKg || lastWeekSet?.weightKg || 0) - 2.5)) })}
-                    className="min-h-12 min-w-12 rounded-md border border-input disabled:opacity-40"
-                    style={{ touchAction: "manipulation" }}
-                  >
-                    −
-                  </button>
-                  <input
-                    inputMode="decimal"
-                    disabled={row.checked}
-                    value={row.weightKg}
-                    placeholder={lastWeekSet ? String(lastWeekSet.weightKg) : "kg"}
-                    onChange={(e) => updateRow(row.setIndex, { weightKg: e.target.value })}
-                    className="min-h-12 min-w-0 flex-1 rounded-md border border-input bg-transparent px-1 text-center font-mono tabular-nums"
-                  />
-                  <button
-                    type="button"
-                    disabled={row.checked}
-                    onClick={() => updateRow(row.setIndex, { weightKg: String(Number(row.weightKg || lastWeekSet?.weightKg || 0) + 2.5) })}
-                    className="min-h-12 min-w-12 rounded-md border border-input disabled:opacity-40"
-                    style={{ touchAction: "manipulation" }}
-                  >
-                    +
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="w-5" />
-                  <span className="w-10 text-xs text-muted-foreground">{isHold ? "Hold" : "Reps"}</span>
-                  {isHold ? (
-                    <input
-                      inputMode="numeric"
+              <div key={row.id} className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-4 font-mono text-xs text-muted-foreground">{row.setIndex + 1}</span>
+                  <div className="flex min-w-0 flex-1 items-center gap-0.5">
+                    <button
+                      type="button"
                       disabled={row.checked}
-                      value={row.holdSeconds}
-                      placeholder="sec"
-                      onChange={(e) => updateRow(row.setIndex, { holdSeconds: e.target.value })}
-                      className="min-h-12 min-w-0 flex-1 rounded-md border border-input bg-transparent px-1 text-center font-mono tabular-nums"
+                      onClick={() => updateRow(row.setIndex, { weightKg: String(Math.max(0, Number(row.weightKg || lastWeekSet?.weightKg || 0) - 2.5)) })}
+                      className="h-11 w-9 shrink-0 rounded-md border border-input disabled:opacity-40"
+                      style={{ touchAction: "manipulation" }}
+                    >
+                      −
+                    </button>
+                    <input
+                      inputMode="decimal"
+                      disabled={row.checked}
+                      value={row.weightKg}
+                      placeholder={lastWeekSet ? String(lastWeekSet.weightKg) : "kg"}
+                      onChange={(e) => updateRow(row.setIndex, { weightKg: e.target.value })}
+                      className="h-11 min-w-0 flex-1 rounded-md border border-input bg-transparent px-0.5 text-center font-mono tabular-nums"
                     />
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        disabled={row.checked}
-                        onClick={() => updateRow(row.setIndex, { reps: String(Math.max(0, Number(row.reps || lastWeekSet?.reps || 0) - 1)) })}
-                        className="min-h-12 min-w-12 rounded-md border border-input disabled:opacity-40"
-                        style={{ touchAction: "manipulation" }}
-                      >
-                        −
-                      </button>
+                    <button
+                      type="button"
+                      disabled={row.checked}
+                      onClick={() => updateRow(row.setIndex, { weightKg: String(Number(row.weightKg || lastWeekSet?.weightKg || 0) + 2.5) })}
+                      className="h-11 w-9 shrink-0 rounded-md border border-input disabled:opacity-40"
+                      style={{ touchAction: "manipulation" }}
+                    >
+                      +
+                    </button>
+                  </div>
+                  <div className="flex min-w-0 flex-1 items-center gap-0.5">
+                    {isHold ? (
                       <input
                         inputMode="numeric"
                         disabled={row.checked}
-                        value={row.reps}
-                        placeholder={lastWeekSet ? String(lastWeekSet.reps) : "reps"}
-                        onChange={(e) => updateRow(row.setIndex, { reps: e.target.value })}
-                        className="min-h-12 min-w-0 flex-1 rounded-md border border-input bg-transparent px-1 text-center font-mono tabular-nums"
+                        value={row.holdSeconds}
+                        placeholder="sec"
+                        onChange={(e) => updateRow(row.setIndex, { holdSeconds: e.target.value })}
+                        className="h-11 min-w-0 flex-1 rounded-md border border-input bg-transparent px-0.5 text-center font-mono tabular-nums"
                       />
-                      <button
-                        type="button"
-                        disabled={row.checked}
-                        onClick={() => updateRow(row.setIndex, { reps: String(Number(row.reps || lastWeekSet?.reps || 0) + 1) })}
-                        className="min-h-12 min-w-12 rounded-md border border-input disabled:opacity-40"
-                        style={{ touchAction: "manipulation" }}
-                      >
-                        +
-                      </button>
-                    </>
-                  )}
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={row.checked}
+                          onClick={() => updateRow(row.setIndex, { reps: String(Math.max(0, Number(row.reps || lastWeekSet?.reps || 0) - 1)) })}
+                          className="h-11 w-9 shrink-0 rounded-md border border-input disabled:opacity-40"
+                          style={{ touchAction: "manipulation" }}
+                        >
+                          −
+                        </button>
+                        <input
+                          inputMode="numeric"
+                          disabled={row.checked}
+                          value={row.reps}
+                          placeholder={lastWeekSet ? String(lastWeekSet.reps) : "reps"}
+                          onChange={(e) => updateRow(row.setIndex, { reps: e.target.value })}
+                          className="h-11 min-w-0 flex-1 rounded-md border border-input bg-transparent px-0.5 text-center font-mono tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          disabled={row.checked}
+                          onClick={() => updateRow(row.setIndex, { reps: String(Number(row.reps || lastWeekSet?.reps || 0) + 1) })}
+                          className="h-11 w-9 shrink-0 rounded-md border border-input disabled:opacity-40"
+                          style={{ touchAction: "manipulation" }}
+                        >
+                          +
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => checkSet(row)}
-                    className="flex min-h-12 min-w-12 items-center justify-center rounded-full text-lg font-bold"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold"
                     style={{
                       touchAction: "manipulation",
                       backgroundColor: row.checked ? "var(--on-target)" : "var(--secondary)",
@@ -453,7 +458,7 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
                   </button>
                 </div>
 
-                <div className="ml-7 flex items-center gap-1">
+                <div className="ml-[22px] flex items-center gap-1">
                   {[0, 1, 2, 3, 4].map((n) => (
                     <button
                       key={n}
@@ -541,58 +546,59 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
         </div>
       </div>
 
-      {restTimer.isActive && (
-        <div className="fixed inset-x-0 bottom-16 z-40 mx-auto flex max-w-md items-center justify-between border-t border-border bg-background px-4 py-3">
-          <span className="text-sm text-muted-foreground">Resting</span>
-          <span className="font-mono text-2xl tabular-nums">
-            {Math.floor(restTimer.remaining / 60)}:{String(restTimer.remaining % 60).padStart(2, "0")}
-          </span>
-          <button
-            type="button"
-            onClick={restTimer.clear}
-            className="min-h-12 rounded-md border border-border px-3 text-xs"
-            style={{ touchAction: "manipulation" }}
-          >
-            Skip rest
-          </button>
-        </div>
-      )}
-
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={currentIndex === 0}
-          onClick={() => goToExercise((i) => i - 1)}
-          className="min-h-12 flex-1 rounded-md border border-border disabled:opacity-40"
-          style={{ touchAction: "manipulation" }}
-        >
-          ← Prev
-        </button>
-        {currentIndex < exercises.length - 1 ? (
-          <button
-            type="button"
-            onClick={() => goToExercise((i) => i + 1)}
-            className="min-h-12 flex-1 rounded-md border border-border"
-            style={{ touchAction: "manipulation" }}
-          >
-            Next →
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={finishSession}
-            disabled={saving}
-            className="min-h-12 flex-1 rounded-md bg-primary font-medium text-primary-foreground disabled:opacity-60"
-            style={{ touchAction: "manipulation" }}
-          >
-            {saving ? "Saving…" : "Finish session"}
-          </button>
+      <div className="fixed inset-x-0 bottom-(--nav-h) z-40 mx-auto max-w-md border-t border-border bg-background/95 backdrop-blur">
+        {restTimer.isActive && (
+          <div className="flex items-center justify-between border-b border-border px-4 py-2">
+            <span className="text-sm text-muted-foreground">Resting</span>
+            <span className="font-mono text-2xl tabular-nums">
+              {Math.floor(restTimer.remaining / 60)}:{String(restTimer.remaining % 60).padStart(2, "0")}
+            </span>
+            <button
+              type="button"
+              onClick={restTimer.clear}
+              className="min-h-12 rounded-md border border-border px-3 text-xs"
+              style={{ touchAction: "manipulation" }}
+            >
+              Skip rest
+            </button>
+          </div>
         )}
+        <div className="flex gap-2 px-4 py-2">
+          <button
+            type="button"
+            disabled={currentIndex === 0}
+            onClick={() => goToExercise((i) => i - 1)}
+            className="min-h-12 flex-1 rounded-md border border-border disabled:opacity-40"
+            style={{ touchAction: "manipulation" }}
+          >
+            ← Prev
+          </button>
+          {currentIndex < exercises.length - 1 ? (
+            <button
+              type="button"
+              onClick={() => goToExercise((i) => i + 1)}
+              className="min-h-12 flex-1 rounded-md border border-border"
+              style={{ touchAction: "manipulation" }}
+            >
+              Next →
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={finishSession}
+              disabled={saving}
+              className="min-h-12 flex-1 rounded-md bg-primary font-medium text-primary-foreground disabled:opacity-60"
+              style={{ touchAction: "manipulation" }}
+            >
+              {saving ? "Saving…" : "Finish session"}
+            </button>
+          )}
+        </div>
       </div>
 
       {skipDialogOpen && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/60">
-          <div className="w-full rounded-t-lg bg-background p-4">
+          <div className="w-full rounded-t-lg bg-background p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <h2 className="mb-3 font-medium">Why skip today?</h2>
             <div className="grid grid-cols-2 gap-2">
               {SKIP_REASONS.map((reason) => (

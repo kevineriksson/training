@@ -378,8 +378,7 @@ export function DiaryView({
 
       {/* Running totals pinned above the tab bar so they're always answerable at a glance. */}
       <div
-        className="fixed inset-x-0 bottom-16 z-40 mx-auto flex max-w-md items-center justify-between border-t border-border bg-background/95 px-4 py-2 backdrop-blur"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        className="fixed inset-x-0 bottom-(--nav-h) z-40 mx-auto flex max-w-md items-center justify-between border-t border-border bg-background/95 px-4 py-2 backdrop-blur"
       >
         <span className="font-mono text-sm tabular-nums">{Math.round(totals.kcal)} kcal</span>
         <span className="font-mono text-sm tabular-nums" style={{ color: "var(--on-target)" }}>

@@ -124,6 +124,10 @@
    not grey-on-grey. One accent for "on target"; amber for drift; red reserved for the injury
    and too-fast-loss guardrails so it always means stop, never "ordinary bad day". */
 :root {
+  /* Height of the fixed tab bar including the iPhone home-indicator area. Anything pinned above
+     the tab bar sits at bottom: var(--nav-h), and scrolling content pads by it, so nothing ends
+     up hidden (or tappable only through) the tab bar on a notched phone. */
+  --nav-h: calc(4rem + env(safe-area-inset-bottom));
   --on-target: oklch(0.75 0.18 155);
   --on-target-foreground: oklch(0.145 0 0);
   --drift-amber: oklch(0.75 0.16 80);
