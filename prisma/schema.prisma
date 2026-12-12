@@ -1,0 +1,437 @@
+// Min-Max Tracker — data model per build spec §6.
+// Program content is imported at runtime (see lib/import/minmax.ts), never hand-written here.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Program (imported, never hand-written) ----------
+
+model Program {
+  id          String   @id @default(cuid())
+  name        String
+  source      String
+  weeksTotal  Int
+  daysPerWeek Int
+  notes       String?
+  importedAt  DateTime @default(now())
+  startDate   String
+
+  weeks ProgramWeek[]
+}
+
+model ProgramWeek {
+  id           String  @id @default(cuid())
+  programId    String
+  program      Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+  weekNumber   Int
+  block        Int
+  isIntroWeek  Boolean @default(false)
+  isDeloadWeek Boolean @default(false)
+
+  days ProgramDay[]
+
+  @@unique([programId, weekNumber])
+}
+
+model ProgramDay {
+  id            String      @id @default(cuid())
+  programWeekId String
+  programWeek   ProgramWeek @relation(fields: [programWeekId], references: [id], onDelete: Cascade)
+  dayIndex      Int
+  label         String
+  isRestDay     Boolean     @default(false)
+
+  prescriptions Prescription[]
+  sessions      WorkoutSession[]
+
+  @@unique([programWeekId, dayIndex])
+}
+
+enum IntensityTechnique {
+  NONE
+  MYO_REPS
+  LENGTHENED_PARTIALS
+  DROP_SETS
+  STATIC_HOLD
+}
+
+model Prescription {
+  id                 String             @id @default(cuid())
+  programDayId       String
+  programDay         ProgramDay         @relation(fields: [programDayId], references: [id], onDelete: Cascade)
+  orderIndex         Int
+  exerciseId         String
+  exercise           Exercise           @relation("PrescriptionExercise", fields: [exerciseId], references: [id])
+  warmupSetsLow      Int
+  warmupSetsHigh     Int
+  workingSets        Int
+  repLow             Int? // null for hold-for-time / optional extras with no rep prescription (e.g. "Dead Hang (optional)")
+  repHigh            Int?
+  rirSet1            Int
+  rirSet2            Int?
+  restSecondsLow     Int
+  restSecondsHigh    Int
+  intensityTechnique IntensityTechnique @default(NONE)
+  sub1ExerciseId     String?
+  sub1Exercise       Exercise?          @relation("PrescriptionSub1", fields: [sub1ExerciseId], references: [id])
+  sub2ExerciseId     String?
+  sub2Exercise       Exercise?          @relation("PrescriptionSub2", fields: [sub2ExerciseId], references: [id])
+  notes              String?
+
+  setLogs SetLog[]
+
+  @@index([programDayId])
+}
+
+// ---------- Exercises ----------
+
+model Exercise {
+  id               String  @id @default(cuid())
+  name             String  @unique
+  slug             String  @unique
+  primaryMuscle    String?
+  secondaryMuscles String? // json
+  equipment        String?
+  isCompound       Boolean @default(false)
+  pdfPageRef       Int?
+  notes            String?
+
+  prescriptions     Prescription[] @relation("PrescriptionExercise")
+  subOnePrescribed  Prescription[] @relation("PrescriptionSub1")
+  subTwoPrescribed  Prescription[] @relation("PrescriptionSub2")
+  imageMapping      ExerciseImageMapping?
+  setLogs           SetLog[]
+  personalRecords   PersonalRecord[]
+}
+
+enum ImageSource {
+  FREE_EXERCISE_DB
+  WGER
+  USER
+}
+
+model ExerciseImageMapping {
+  id          String      @id @default(cuid())
+  exerciseId  String      @unique
+  exercise    Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  source      ImageSource
+  externalId  String?
+  imagePaths  String // json
+  licence     String?
+  attribution String?
+  matchScore  Float?
+  isManual    Boolean     @default(false)
+}
+
+// ---------- Training log ----------
+
+model WorkoutSession {
+  id            String       @id @default(cuid())
+  date          String
+  programDayId  String?
+  programDay    ProgramDay?  @relation(fields: [programDayId], references: [id])
+  startedAt     DateTime?
+  endedAt       DateTime?
+  sessionRpe    Float?
+  bodyweightKg  Float?
+  wasSkipped    Boolean      @default(false)
+  skipReason    String?
+  notes         String?
+
+  setLogs SetLog[]
+
+  @@index([date])
+}
+
+model SetLog {
+  id             String         @id @default(cuid())
+  sessionId      String
+  session        WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  prescriptionId String?
+  prescription   Prescription?  @relation(fields: [prescriptionId], references: [id])
+  exerciseId     String
+  exercise       Exercise       @relation(fields: [exerciseId], references: [id])
+  setIndex       Int
+  weightKg       Float
+  reps           Int
+  actualRir      Float?
+  isWarmup       Boolean        @default(false)
+  isDropSet      Boolean        @default(false)
+  dropIndex      Int?
+  holdSeconds    Int?
+  e1rm           Float?
+  notes          String?
+
+  @@index([sessionId])
+  @@index([exerciseId])
+}
+
+enum PersonalRecordKind {
+  E1RM
+  WEIGHT_FOR_REPS
+  SESSION_VOLUME
+}
+
+model PersonalRecord {
+  id         String             @id @default(cuid())
+  exerciseId String
+  exercise   Exercise           @relation(fields: [exerciseId], references: [id])
+  kind       PersonalRecordKind
+  value      Float
+  reps       Int?
+  date       String
+  sessionId  String?
+
+  @@index([exerciseId])
+}
+
+// ---------- Body ----------
+
+model WeighIn {
+  id           String  @id @default(cuid())
+  date         String  @unique
+  weightKg     Float
+  bodyFatPct   Float?
+  notes        String?
+}
+
+enum MeasurementSite {
+  waistNavel
+  waistNarrow
+  chest
+  hips
+  thighL
+  thighR
+  armL
+  armR
+  neck
+}
+
+model Measurement {
+  id       String          @id @default(cuid())
+  date     String
+  site     MeasurementSite
+  valueCm  Float
+
+  @@index([date])
+}
+
+model ProgressPhoto {
+  id       String @id @default(cuid())
+  date     String
+  filePath String
+  pose     String
+}
+
+// ---------- Nutrition ----------
+
+model Food {
+  id             String  @id @default(cuid())
+  name           String
+  brand          String?
+  barcode        String? @unique
+  servingLabel   String?
+  servingGrams   Float?
+  kcalPer100g    Float
+  proteinPer100g Float
+  carbsPer100g   Float
+  fatPer100g     Float
+  fiberPer100g   Float?
+  isFavourite    Boolean @default(false)
+
+  recipeItems  RecipeItem[]
+  plannedMeals PlannedMeal[]
+  diaryEntries DiaryEntry[]
+  shoppingListItems ShoppingListItem[]
+}
+
+model Recipe {
+  id            String @id @default(cuid())
+  name          String
+  servings      Int
+  instructions  String?
+  prepMinutes   Int?
+
+  items        RecipeItem[]
+  plannedMeals PlannedMeal[]
+  diaryEntries DiaryEntry[]
+}
+
+model RecipeItem {
+  id       String @id @default(cuid())
+  recipeId String
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  foodId   String
+  food     Food   @relation(fields: [foodId], references: [id])
+  grams    Float
+
+  @@index([recipeId])
+}
+
+model MealPlan {
+  id            String   @id @default(cuid())
+  weekStartDate String   @unique
+  name          String?
+  notes         String?
+
+  plannedMeals      PlannedMeal[]
+  shoppingListItems ShoppingListItem[]
+}
+
+enum MealSlot {
+  breakfast
+  lunch
+  dinner
+  snack1
+  snack2
+  preWorkout
+  postWorkout
+}
+
+model PlannedMeal {
+  id           String   @id @default(cuid())
+  mealPlanId   String
+  mealPlan     MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  dayOfWeek    Int
+  slot         MealSlot
+  foodId       String?
+  food         Food?    @relation(fields: [foodId], references: [id])
+  recipeId     String?
+  recipe       Recipe?  @relation(fields: [recipeId], references: [id])
+  grams        Float?
+  servings     Float?
+
+  diaryEntries DiaryEntry[]
+
+  @@index([mealPlanId])
+}
+
+model DiaryEntry {
+  id                String       @id @default(cuid())
+  date              String
+  slot              MealSlot
+  foodId            String?
+  food              Food?        @relation(fields: [foodId], references: [id])
+  recipeId          String?
+  recipe            Recipe?      @relation(fields: [recipeId], references: [id])
+  grams             Float?
+  servings          Float?
+  sourcePlannedMealId String?
+  sourcePlannedMeal PlannedMeal? @relation(fields: [sourcePlannedMealId], references: [id])
+
+  // Ad-hoc entry: macros typed straight in, with no Food behind them. For the restaurant meal
+  // you'll never log again — creating a Food for it would just junk up the library.
+  label             String?
+  kcal              Float?
+  proteinG          Float?
+  carbsG            Float?
+  fatG              Float?
+  // Guessed rather than weighed. Days containing an estimate are left out of the adaptive TDEE
+  // window, because an unknown total would otherwise be averaged in as if it were measured.
+  isEstimate        Boolean      @default(false)
+
+  @@index([date])
+}
+
+model ShoppingListItem {
+  id         String   @id @default(cuid())
+  mealPlanId String
+  mealPlan   MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  foodId     String
+  food       Food     @relation(fields: [foodId], references: [id])
+  totalGrams Float
+  aisle      String?
+  isChecked  Boolean  @default(false)
+
+  @@index([mealPlanId])
+}
+
+// ---------- Running & habits ----------
+
+enum RunType {
+  easy
+  long
+  tempo
+  intervals
+  recovery
+}
+
+model Run {
+  id             String   @id @default(cuid())
+  date           String
+  type           RunType
+  distanceM      Float
+  durationS      Int
+  avgHr          Int?
+  maxHr          Int?
+  rpe            Float?
+  shoes          String?
+  notes          String?
+  wasSkipped     Boolean  @default(false)
+  skipReason     String?
+
+  // computed on write
+  paceSecPerKm   Float?
+  estKcal        Float?
+  trainingLoad   Float?
+
+  @@index([date])
+}
+
+model Habit {
+  id   String @id @default(cuid())
+  name String @unique
+
+  logs HabitLog[]
+}
+
+model HabitLog {
+  id      String  @id @default(cuid())
+  habitId String
+  habit   Habit   @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  date    String
+  done    Boolean @default(false)
+
+  @@unique([habitId, date])
+}
+
+// ---------- Targets & review ----------
+
+model TargetPeriod {
+  id                    String   @id @default(cuid())
+  effectiveFrom         String
+  kcal                  Float
+  proteinG              Float
+  carbsG                Float
+  fatG                  Float
+  weeklyWeightChangeKg  Float?
+  note                  String?
+  createdAt             DateTime @default(now())
+
+  @@index([effectiveFrom])
+}
+
+model WeeklyReview {
+  id                  String   @id @default(cuid())
+  weekStartDate       String   @unique
+  adherenceScore      Float?
+  avgKcal             Float?
+  avgProteinG         Float?
+  trendWeightDeltaKg  Float?
+  estimatedTdee       Float?
+  sessionsDone        Int?
+  sessionsPlanned     Int?
+  runsDone            Int?
+  runsPlanned         Int?
+  kmTotal             Float?
+  wins                String?
+  friction            String?
+  adjustmentApplied   Boolean  @default(false)
+  notes               String?
+}
