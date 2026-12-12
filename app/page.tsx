@@ -52,6 +52,11 @@ export default async function TodayPage() {
       )}
       {todaysDay.status === "found" && (
         <div className="rounded-md border border-border p-4">
+          {todaysDay.completedToday && (
+            <p className="mb-2 text-sm" style={{ color: "var(--on-target)" }}>
+              ✓ {todaysDay.completedToday.label} done today. Next up:
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             Week {todaysDay.day.programWeek.weekNumber}
             {todaysDay.day.programWeek.isDeloadWeek ? " · Deload" : ""}

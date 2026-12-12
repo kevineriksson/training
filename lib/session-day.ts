@@ -1,5 +1,6 @@
 import { differenceInCalendarDays, parseISO, format } from "date-fns";
 import { prisma } from "@/lib/prisma";
+import { nextTrainingDay } from "@/lib/program-progress";
 
 export type TodaysProgramDay =
   | { status: "no_program" }
@@ -10,11 +11,13 @@ export type TodaysProgramDay =
       date: string;
       program: { id: string; name: string };
       day: NonNullable<Awaited<ReturnType<typeof fetchProgramDay>>>;
+      /** The workout finished earlier today, if any — today's card then shows what's next. */
+      completedToday: { label: string } | null;
     };
 
-async function fetchProgramDay(programId: string, weekNumber: number, dayIndex: number) {
-  return prisma.programDay.findFirst({
-    where: { dayIndex, programWeek: { programId, weekNumber } },
+async function fetchProgramDay(id: string) {
+  return prisma.programDay.findUnique({
+    where: { id },
     include: {
       programWeek: true,
       prescriptions: {
@@ -25,22 +28,53 @@ async function fetchProgramDay(programId: string, weekNumber: number, dayIndex: 
   });
 }
 
+/** The workout to do next. Progress is driven by completions, not the calendar: finishing a
+ * session (or deliberately skipping it) moves you on to the next training day, and nothing
+ * else does — miss a few days and the same workout is still waiting. A session that was
+ * started but never finished doesn't count, so closing the logger without tapping Finish
+ * keeps that workout up next. */
 export async function getTodaysProgramDay(): Promise<TodaysProgramDay> {
   const program = await prisma.program.findFirst({ orderBy: { importedAt: "desc" } });
   if (!program) return { status: "no_program" };
 
   const today = new Date();
   const dateStr = format(today, "yyyy-MM-dd");
-  const diffDays = differenceInCalendarDays(today, parseISO(program.startDate));
-  if (diffDays < 0) return { status: "not_started", program, daysUntilStart: -diffDays };
 
-  const weekNumber = Math.floor(diffDays / 7) + 1;
-  const dayIndex = (diffDays % 7) + 1;
-  if (weekNumber > program.weeksTotal) return { status: "finished", program };
+  const [days, doneSessions] = await Promise.all([
+    prisma.programDay.findMany({
+      where: { programWeek: { programId: program.id } },
+      select: { id: true, dayIndex: true, isRestDay: true, programWeek: { select: { weekNumber: true } } },
+    }),
+    prisma.workoutSession.findMany({
+      where: {
+        programDay: { programWeek: { programId: program.id } },
+        OR: [{ endedAt: { not: null } }, { wasSkipped: true }],
+      },
+      select: { programDayId: true, date: true, endedAt: true, wasSkipped: true, programDay: { select: { label: true } } },
+    }),
+  ]);
 
-  const day = await fetchProgramDay(program.id, weekNumber, dayIndex);
+  // The start date only gates the very first session; once you've begun, completions alone move you on.
+  if (doneSessions.length === 0) {
+    const daysUntilStart = differenceInCalendarDays(parseISO(program.startDate), today);
+    if (daysUntilStart > 0) return { status: "not_started", program, daysUntilStart };
+  }
+
+  const next = nextTrainingDay(
+    days.map((d) => ({ id: d.id, weekNumber: d.programWeek.weekNumber, dayIndex: d.dayIndex, isRestDay: d.isRestDay })),
+    doneSessions.flatMap((s) => (s.programDayId ? [s.programDayId] : []))
+  );
+  if (!next) return { status: "finished", program };
+
+  const day = await fetchProgramDay(next.id);
   if (!day) return { status: "no_program" };
-  return { status: "found", date: dateStr, program, day };
+
+  const finishedToday = doneSessions
+    .filter((s) => s.date === dateStr && !s.wasSkipped && s.endedAt)
+    .sort((a, b) => b.endedAt!.getTime() - a.endedAt!.getTime())[0];
+  const completedToday = finishedToday?.programDay ? { label: finishedToday.programDay.label } : null;
+
+  return { status: "found", date: dateStr, program, day, completedToday };
 }
 
 export function estimateSessionMinutes(

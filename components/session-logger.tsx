@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { epley1RM } from "@/lib/formulas";
 import { useOfflineQueue } from "@/lib/offline/use-offline-queue";
+import { syncNow } from "@/lib/offline/sync";
 import { useWakeLock } from "@/lib/hooks/use-wake-lock";
 import { useRestTimer } from "@/lib/hooks/use-rest-timer";
 import { useSwipe } from "@/lib/hooks/use-swipe";
@@ -104,6 +105,7 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
   );
   const [skipDialogOpen, setSkipDialogOpen] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
 
   const restTimer = useRestTimer(`rest-${sessionId}`);
@@ -119,10 +121,21 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
     () => goToExercise((i) => i - 1)
   );
 
-  function ensureSessionStarted() {
-    if (sessionStarted) return;
+  function ensureSessionStarted(): Promise<void> {
+    if (sessionStarted) return Promise.resolve();
     setSessionStarted(true);
-    void enqueue("session.upsert", { id: sessionId, date, programDayId });
+    return enqueue("session.upsert", { id: sessionId, date, programDayId });
+  }
+
+  /** Finishing or skipping is what moves the program on to the next workout. Wait for it to
+   * reach the server before going home, so the Today card already shows what's next. Offline,
+   * it gives up after a few seconds and the queue syncs it later. */
+  async function endSessionAndGoHome(kind: "session.complete" | "session.skip", payload: Record<string, unknown>) {
+    setSaving(true);
+    await ensureSessionStarted(); // finishing without logging a set must still create the session first
+    await enqueue(kind, { id: sessionId, ...payload });
+    await syncNow();
+    router.push("/");
   }
 
   const ex = exercises[currentIndex];
@@ -146,7 +159,7 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
   }
 
   function checkSet(row: SetRow) {
-    ensureSessionStarted();
+    void ensureSessionStarted();
     const isHold = isLastSetTechnique && ex.intensityTechnique === "STATIC_HOLD" && row.setIndex === ex.workingSets - 1;
     const lastWeekSet = ex.lastWeek[row.setIndex];
 
@@ -225,16 +238,13 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
   }
 
   function submitSkip(reason: string) {
-    ensureSessionStarted();
-    void enqueue("session.skip", { id: sessionId, wasSkipped: true, skipReason: reason });
     setSkipDialogOpen(false);
-    router.push("/");
+    void endSessionAndGoHome("session.skip", { wasSkipped: true, skipReason: reason });
   }
 
   function finishSession() {
-    void enqueue("session.complete", { id: sessionId, endedAt: new Date().toISOString() });
     setFinished(true);
-    router.push("/");
+    void endSessionAndGoHome("session.complete", { endedAt: new Date().toISOString() });
   }
 
   const totalWorkingSets = exercises.reduce((sum, e) => sum + e.workingSets, 0);
@@ -257,10 +267,11 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
           <button
             type="button"
             onClick={() => setSkipDialogOpen(true)}
-            className="min-h-12 rounded-md px-3 text-sm text-muted-foreground"
+            disabled={saving}
+            className="min-h-12 rounded-md px-3 text-sm text-muted-foreground disabled:opacity-60"
             style={{ touchAction: "manipulation" }}
           >
-            Skip
+            {saving ? "Saving…" : "Skip"}
           </button>
         </div>
       </div>
@@ -570,10 +581,11 @@ export function SessionLogger({ existingSessionId, date, programDayId, dayLabel,
           <button
             type="button"
             onClick={finishSession}
-            className="min-h-12 flex-1 rounded-md bg-primary font-medium text-primary-foreground"
+            disabled={saving}
+            className="min-h-12 flex-1 rounded-md bg-primary font-medium text-primary-foreground disabled:opacity-60"
             style={{ touchAction: "manipulation" }}
           >
-            Finish session
+            {saving ? "Saving…" : "Finish session"}
           </button>
         )}
       </div>
