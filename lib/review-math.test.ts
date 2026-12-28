@@ -1,44 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  adherenceInputsFrom,
-  dayStreak,
   liftChanges,
   nextWeekKm,
   skipPatterns,
   zoneDistribution,
 } from "./review-math";
-
-describe("dayStreak", () => {
-  it("counts a run of consecutive days ending today", () => {
-    const streak = dayStreak(["2026-08-18", "2026-08-19", "2026-08-20"], "2026-08-20");
-    expect(streak.current).toBe(3);
-    expect(streak.longest).toBe(3);
-  });
-
-  it("keeps the streak alive when today isn't logged yet — the day isn't over", () => {
-    const streak = dayStreak(["2026-08-18", "2026-08-19"], "2026-08-20");
-    expect(streak.current).toBe(2);
-  });
-
-  it("breaks the current streak after a missed day, but remembers the longest", () => {
-    const streak = dayStreak(["2026-08-10", "2026-08-11", "2026-08-12", "2026-08-19"], "2026-08-20");
-    expect(streak.longest).toBe(3);
-    expect(streak.current).toBe(1);
-  });
-
-  it("reports zero current when the last log is old", () => {
-    expect(dayStreak(["2026-08-01"], "2026-08-20").current).toBe(0);
-  });
-
-  it("handles no data (boundary)", () => {
-    expect(dayStreak([], "2026-08-20")).toEqual({ current: 0, longest: 0 });
-  });
-
-  it("ignores duplicate dates rather than double-counting them", () => {
-    const streak = dayStreak(["2026-08-19", "2026-08-19", "2026-08-20"], "2026-08-20");
-    expect(streak.current).toBe(2);
-  });
-});
 
 describe("skipPatterns", () => {
   const sessions = [
@@ -137,63 +103,6 @@ describe("nextWeekKm", () => {
 
   it("week 0 is never a down week (boundary: no previous block to deload from)", () => {
     expect(nextWeekKm(17, 0).isDownWeek).toBe(false);
-  });
-});
-
-describe("adherenceInputsFrom", () => {
-  it("turns raw counts into ratios", () => {
-    const inputs = adherenceInputsFrom({
-      daysOnKcal: 5,
-      daysWithTarget: 7,
-      daysProteinHit: 6,
-      sessionsDone: 5,
-      sessionsPlanned: 5,
-      runsDone: 2,
-      runsPlanned: 3,
-      weighInsLogged: 6,
-      weighInsExpected: 7,
-      habitsDone: 20,
-      habitsPossible: 35,
-    });
-    expect(inputs.kcalWithinTargetRatio).toBeCloseTo(5 / 7, 5);
-    expect(inputs.proteinHitRatio).toBeCloseTo(6 / 7, 5);
-    expect(inputs.habitsCompletionRatio).toBeCloseTo(20 / 35, 5);
-  });
-
-  it("treats an unplanned component as satisfied rather than a zero (boundary)", () => {
-    const inputs = adherenceInputsFrom({
-      daysOnKcal: 0,
-      daysWithTarget: 0,
-      daysProteinHit: 0,
-      sessionsDone: 0,
-      sessionsPlanned: 0,
-      runsDone: 0,
-      runsPlanned: 0,
-      weighInsLogged: 0,
-      weighInsExpected: 0,
-      habitsDone: 0,
-      habitsPossible: 0,
-    });
-    expect(inputs.kcalWithinTargetRatio).toBe(1);
-    expect(inputs.proteinHitRatio).toBe(1);
-  });
-
-  it("clamps above 100% rather than rewarding overshoot", () => {
-    const inputs = adherenceInputsFrom({
-      daysOnKcal: 9,
-      daysWithTarget: 7,
-      daysProteinHit: 9,
-      sessionsDone: 6,
-      sessionsPlanned: 5,
-      runsDone: 4,
-      runsPlanned: 3,
-      weighInsLogged: 8,
-      weighInsExpected: 7,
-      habitsDone: 40,
-      habitsPossible: 35,
-    });
-    expect(inputs.kcalWithinTargetRatio).toBe(1);
-    expect(inputs.habitsCompletionRatio).toBe(1);
   });
 });
 

@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Dumbbell, LineChart, ListChecks, UtensilsCrossed, Home } from "lucide-react";
+import { Dumbbell, LineChart, ListChecks, Home } from "lucide-react";
 
 const TABS = [
   { href: "/", label: "Today", icon: Home },
-  { href: "/food", label: "Food", icon: UtensilsCrossed },
   { href: "/train", label: "Train", icon: Dumbbell },
   { href: "/body", label: "Body", icon: LineChart },
   { href: "/review", label: "Review", icon: ListChecks },

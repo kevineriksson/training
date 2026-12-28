@@ -13,8 +13,9 @@
  *  - Mutating API calls: never cached — those go through the IndexedDB write queue instead,
  *    which is what actually guarantees no lost sets.
  */
-// Bumping this deletes every older cache on activate — v1's caches hold stale page data.
-const VERSION = "v2";
+// Bumping this deletes every older cache on activate — v1's caches hold stale page data, v2's
+// hold the food pages that no longer exist.
+const VERSION = "v3";
 const SHELL_CACHE = `minmax-shell-${VERSION}`;
 const IMAGE_CACHE = `minmax-images-${VERSION}`;
 const PAGE_CACHE = `minmax-pages-${VERSION}`;

@@ -14,10 +14,6 @@ const TABLES = {
   personalRecords: () =>
     prisma.personalRecord.findMany({ orderBy: { date: "asc" }, include: { exercise: { select: { name: true } } } }),
   runs: () => prisma.run.findMany({ orderBy: { date: "asc" } }),
-  foods: () => prisma.food.findMany({ orderBy: { name: "asc" } }),
-  diary: () =>
-    prisma.diaryEntry.findMany({ orderBy: { date: "asc" }, include: { food: { select: { name: true } } } }),
-  targets: () => prisma.targetPeriod.findMany({ orderBy: { effectiveFrom: "asc" } }),
   weeklyReviews: () => prisma.weeklyReview.findMany({ orderBy: { weekStartDate: "asc" } }),
 } as const;
 
@@ -27,7 +23,7 @@ function flatten(row: Record<string, unknown>): Record<string, unknown> {
   const flat: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
     if (value && typeof value === "object" && !(value instanceof Date)) {
-      // One level of nesting is enough: exercise.name, session.date, food.name.
+      // One level of nesting is enough: exercise.name, session.date.
       for (const [innerKey, innerValue] of Object.entries(value as Record<string, unknown>)) {
         flat[`${key}_${innerKey}`] = innerValue;
       }

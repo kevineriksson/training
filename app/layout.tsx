@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Min-Max Tracker",
-  description: "Training and nutrition tracker for The Min-Max Program",
+  description: "Training consistency tracker",
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Min-Max" },
   icons: { apple: "/icons/apple-touch-icon.png" },
 };

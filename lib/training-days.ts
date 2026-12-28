@@ -1,6 +1,6 @@
 /** What counts as having trained, and how many sessions a week asks for, now that the program
- * advances on completed workouts instead of the calendar. Calorie cycling and the weekly review
- * both read these, so they follow the training you actually did rather than the spreadsheet's
+ * advances on completed workouts instead of the calendar. Everything that measures training
+ * consistency reads these, so it follows the training you actually did rather than the spreadsheet's
  * day-of-week layout. */
 
 export interface SessionLike {

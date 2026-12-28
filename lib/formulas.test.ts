@@ -1,20 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   acwr,
-  adaptiveTdee,
-  adherenceScore,
-  applyKcalFloor,
-  bmrKatchMcArdle,
-  bmrMifflinMale,
-  calorieCycling,
-  carbsG,
   classifyAcwr,
-  classifyAdherence,
   classifyRateOfLoss,
   computeTrendWeight,
   epley1RM,
   estKcalRunning,
-  fatG,
   fatigueFlag,
   ffmi,
   hrMax,
@@ -24,53 +15,10 @@ import {
   navyBodyFatPctMale,
   normalizedFfmi,
   paceSecPerKm,
-  proteinG,
-  recommendAdjustment,
   suggestNextTarget,
-  targetKcal,
   targetWeeklyLossKgRange,
-  tdeeDivergence,
-  tdeeStatic,
   trainingLoad,
 } from "./formulas";
-
-// Profile from build spec §0: 82kg / 186cm / 24y / 20% BF (uncertain range 18-22%)
-const PROFILE = { weightKg: 82, heightCm: 186, age: 24, bodyFatPct: 20 };
-
-describe("§7.1 Energy", () => {
-  it("Mifflin-St Jeor male ≈ 1868 kcal at profile", () => {
-    expect(bmrMifflinMale(PROFILE.weightKg, PROFILE.heightCm, PROFILE.age)).toBeCloseTo(1867.5, 1);
-  });
-
-  it("Katch-McArdle ≈ 1787 kcal at profile", () => {
-    const lean = leanMassKg(PROFILE.weightKg, PROFILE.bodyFatPct);
-    expect(lean).toBeCloseTo(65.6, 1);
-    expect(bmrKatchMcArdle(lean)).toBeCloseTo(1787, 0);
-  });
-
-  it("static TDEE at 1.6x activity multiplier lands roughly in the 2860-2990 band", () => {
-    const mifflin = bmrMifflinMale(PROFILE.weightKg, PROFILE.heightCm, PROFILE.age);
-    const katch = bmrKatchMcArdle(leanMassKg(PROFILE.weightKg, PROFILE.bodyFatPct));
-    expect(tdeeStatic(mifflin, 1.6)).toBeGreaterThanOrEqual(2850);
-    expect(tdeeStatic(mifflin, 1.6)).toBeLessThanOrEqual(3000);
-    expect(tdeeStatic(katch, 1.6)).toBeGreaterThanOrEqual(2850);
-    expect(tdeeStatic(katch, 1.6)).toBeLessThanOrEqual(3000);
-  });
-
-  it("adaptive TDEE folds trend-weight change into observed intake", () => {
-    // losing 0.5kg over 14 days while eating 2400kcal/day implies a bigger true deficit than logged
-    expect(adaptiveTdee(2400, -0.5, 14)).toBeCloseTo(2125, 0);
-  });
-
-  it("adaptive TDEE with zero weight change equals mean intake (boundary: no trend movement)", () => {
-    expect(adaptiveTdee(2400, 0, 14)).toBe(2400);
-  });
-
-  it("flags divergence only past 300kcal", () => {
-    expect(tdeeDivergence(2900, 2890).diverged).toBe(false);
-    expect(tdeeDivergence(3300, 2890).diverged).toBe(true);
-  });
-});
 
 describe("§7.2 Trend weight (20% EMA)", () => {
   it("one data point: trend equals the single raw weight (boundary)", () => {
@@ -115,53 +63,6 @@ describe("§7.2 Trend weight (20% EMA)", () => {
   });
 });
 
-describe("§7.3 Macros", () => {
-  it("target kcal at TDEE~2890, 17% deficit ≈ 2400", () => {
-    expect(targetKcal(2890, 0.17)).toBeCloseTo(2398.7, 0);
-  });
-
-  it("protein at 2.2 g/kg ≈ 180g for the seeded profile", () => {
-    expect(proteinG(82)).toBeCloseTo(180, -1);
-  });
-
-  it("protein floor of 1.8 g/kg binds when the multiplier drops below it", () => {
-    expect(proteinG(82, 1.5, 1.8)).toBeCloseTo(82 * 1.8, 5);
-  });
-
-  it("fat at 1.0 g/kg ≈ 80g for the seeded profile", () => {
-    expect(fatG(82)).toBeCloseTo(80, -1);
-  });
-
-  it("fat floor of 0.6 g/kg binds when the multiplier drops below it", () => {
-    expect(fatG(82, 0.4, 0.6)).toBeCloseTo(82 * 0.6, 5);
-  });
-
-  it("carbs fill the remainder: 2400kcal / 180g protein / 80g fat -> 240g carbs", () => {
-    expect(carbsG(2400, 180, 80)).toBeCloseTo(240, 0);
-  });
-
-  it("carbs never go negative when protein+fat alone exceed target kcal (boundary)", () => {
-    expect(carbsG(1000, 180, 80)).toBe(0);
-  });
-
-  it("calorie cycling preserves the exact weekly total", () => {
-    const { trainingDayKcal, restDayKcal } = calorieCycling(2400, 5, 2);
-    const weeklyTotal = trainingDayKcal * 5 + restDayKcal * 2;
-    expect(weeklyTotal).toBeCloseTo(2400 * 7, 5);
-  });
-
-  it("calorie cycling shifts toward training days, roughly matching the seeded example", () => {
-    const { trainingDayKcal, restDayKcal } = calorieCycling(2400, 5, 2);
-    expect(trainingDayKcal).toBeCloseTo(2530, -2);
-    expect(restDayKcal).toBeCloseTo(2075, -2);
-  });
-
-  it("calorie cycling with zero rest days just returns the training-day figure (boundary)", () => {
-    const { trainingDayKcal, restDayKcal } = calorieCycling(2400, 7, 0);
-    expect(restDayKcal).toBe(trainingDayKcal);
-  });
-});
-
 describe("§7.4 Rate-of-loss guardrails", () => {
   it("target weekly loss band at 82kg ≈ 0.41-0.62 kg/wk", () => {
     const { low, high } = targetWeeklyLossKgRange(82);
@@ -187,73 +88,6 @@ describe("§7.4 Rate-of-loss guardrails", () => {
 
   it("boundary: exactly 0.25% is in-band, not too-slow", () => {
     expect(classifyRateOfLoss(-0.25)).toBe("in_band");
-  });
-
-  it("too fast -> add 150kcal of carbs", () => {
-    const result = recommendAdjustment({
-      rateClass: "too_fast",
-      consecutiveTooSlowWeeks: 0,
-      stepsAlreadyIncreased: false,
-      waistTrendDown: false,
-      currentKcal: 2400,
-      bmr: 1787,
-    });
-    expect(result.action).toBe("add_carbs");
-    expect(result.deltaKcal).toBeCloseTo(150, 5);
-  });
-
-  it("in band -> hold", () => {
-    const result = recommendAdjustment({
-      rateClass: "in_band",
-      consecutiveTooSlowWeeks: 0,
-      stepsAlreadyIncreased: false,
-      waistTrendDown: false,
-      currentKcal: 2400,
-      bmr: 1787,
-    });
-    expect(result.action).toBe("hold");
-  });
-
-  it("too slow for two weeks and steps not yet increased -> add steps before cutting food", () => {
-    const result = recommendAdjustment({
-      rateClass: "too_slow",
-      consecutiveTooSlowWeeks: 2,
-      stepsAlreadyIncreased: false,
-      waistTrendDown: false,
-      currentKcal: 2400,
-      bmr: 1787,
-    });
-    expect(result.action).toBe("add_steps");
-  });
-
-  it("too slow for two weeks, steps already increased -> subtract 150 kcal", () => {
-    const result = recommendAdjustment({
-      rateClass: "too_slow",
-      consecutiveTooSlowWeeks: 2,
-      stepsAlreadyIncreased: true,
-      waistTrendDown: false,
-      currentKcal: 2400,
-      bmr: 1787,
-    });
-    expect(result.action).toBe("subtract_kcal");
-    expect(result.deltaKcal).toBeCloseTo(-150, 5);
-  });
-
-  it("flat scale but waist trending down -> hold and name the recomposition", () => {
-    const result = recommendAdjustment({
-      rateClass: "too_slow",
-      consecutiveTooSlowWeeks: 2,
-      stepsAlreadyIncreased: true,
-      waistTrendDown: true,
-      currentKcal: 2400,
-      bmr: 1787,
-    });
-    expect(result.action).toBe("hold_recomposition");
-  });
-
-  it("hard floor: never recommends below BMR * 1.1 even after a cut", () => {
-    expect(applyKcalFloor(1800, 1787)).toBeCloseTo(1965.7, 1);
-    expect(applyKcalFloor(2200, 1787)).toBe(2200);
   });
 });
 
@@ -385,48 +219,5 @@ describe("§7.7 Running", () => {
 
   it("training load = RPE * duration", () => {
     expect(trainingLoad(7, 45)).toBe(315);
-  });
-});
-
-describe("§7.8 Weekly adherence score", () => {
-  it("perfect week scores 100", () => {
-    const score = adherenceScore({
-      kcalWithinTargetRatio: 1,
-      proteinHitRatio: 1,
-      sessionsDone: 5,
-      sessionsPlanned: 5,
-      runsDone: 3,
-      runsPlanned: 3,
-      weighInsLogged: 7,
-      weighInsExpected: 7,
-      habitsCompletionRatio: 1,
-    });
-    expect(score).toBeCloseTo(100, 5);
-  });
-
-  it("zero logged data with nothing planned doesn't penalize the unplanned components (boundary)", () => {
-    const score = adherenceScore({
-      kcalWithinTargetRatio: 0,
-      proteinHitRatio: 0,
-      sessionsDone: 0,
-      sessionsPlanned: 0,
-      runsDone: 0,
-      runsPlanned: 0,
-      weighInsLogged: 0,
-      weighInsExpected: 0,
-      habitsCompletionRatio: 0,
-    });
-    // kcal(0) + protein(0) + sessions(20, nothing planned) + runs(15, nothing planned)
-    // + weighins(10, nothing expected) + habits(0) = 45
-    expect(score).toBeCloseTo(45, 5);
-  });
-
-  it("classifies adherence bands at their boundaries", () => {
-    expect(classifyAdherence(85)).toBe("dialled_in");
-    expect(classifyAdherence(84.9)).toBe("solid");
-    expect(classifyAdherence(70)).toBe("solid");
-    expect(classifyAdherence(69.9)).toBe("slipping");
-    expect(classifyAdherence(55)).toBe("slipping");
-    expect(classifyAdherence(54.9)).toBe("plan_not_problem");
   });
 });

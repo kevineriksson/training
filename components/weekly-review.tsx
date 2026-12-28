@@ -4,14 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
+import { RecentWeeks, SessionPips } from "@/components/training-consistency";
 import type { ReviewData } from "@/lib/review";
-
-const BAND_LABEL: Record<string, string> = {
-  dialled_in: "Dialled in",
-  solid: "Solid",
-  slipping: "Slipping",
-  plan_not_problem: "The plan isn't the problem",
-};
 
 const WEEKDAY_NAMES = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -45,22 +39,18 @@ export function WeeklyReview({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function save(applyAdjustment: boolean) {
+  async function save() {
     setBusy(true);
     setMessage(null);
     try {
       const res = await fetch("/api/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekStartDate: review.weekStartDate, wins, friction, notes, applyAdjustment }),
+        body: JSON.stringify({ weekStartDate: review.weekStartDate, wins, friction, notes }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to save.");
-      setMessage(
-        data.appliedKcal
-          ? `Saved. New target of ${Math.round(data.appliedKcal)} kcal applied from today.`
-          : "Review saved."
-      );
+      setMessage("Review saved.");
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -69,9 +59,17 @@ export function WeeklyReview({
     }
   }
 
-  const { trend, nutrition, energy, training, running, adherence, recommendation, skips } = review;
+  const { trend, consistency, training, running, skips } = review;
+  const { week, score, recentWeeks, streak } = consistency;
   const scoreTone =
-    adherence.score >= 85 ? "var(--on-target)" : adherence.score >= 55 ? "var(--drift-amber)" : "var(--destructive)";
+    week.status === "hit" ? "var(--on-target)" : week.status === "missed" ? "var(--drift-amber)" : undefined;
+  const left = week.planned - week.done;
+  const weekSummary = {
+    hit: "Every planned session done",
+    open: `${left} session${left === 1 ? "" : "s"} to go`,
+    missed: `${left} session${left === 1 ? "" : "s"} short`,
+    none: "No sessions planned this week",
+  }[week.status];
 
   return (
     <div className="flex flex-col gap-4 p-4 pb-24">
@@ -96,70 +94,39 @@ export function WeeklyReview({
         </Link>
       </div>
 
-      {/* Adherence — one number */}
-      <div className="rounded-md border border-border p-4">
-        <p className="text-xs text-muted-foreground">Adherence</p>
-        <p className="font-mono text-4xl tabular-nums" style={{ color: scoreTone }}>
-          {Math.round(adherence.score)}
-        </p>
+      {/* Training consistency — the one number this app is about */}
+      <div className="flex flex-col gap-3 rounded-md border border-border p-4">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="text-xs text-muted-foreground">Training consistency</p>
+            <p className="font-mono text-4xl tabular-nums" style={{ color: scoreTone }}>
+              {score !== null ? `${Math.round(score)}%` : "—"}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-muted-foreground">Sessions</p>
+            <p className="font-mono text-xl tabular-nums">
+              {week.planned > 0 ? `${week.done}/${week.planned}` : week.done}
+            </p>
+          </div>
+        </div>
+        {week.planned > 0 && <SessionPips done={week.done} planned={week.planned} />}
         <p className="text-sm" style={{ color: scoreTone }}>
-          {BAND_LABEL[adherence.band]}
+          {weekSummary}
         </p>
-        <p className="mt-2 font-mono text-[10px] text-muted-foreground tabular-nums">
-          kcal {nutrition.daysOnKcal}/{nutrition.daysWithTarget} · protein {nutrition.daysProteinHit}/
-          {nutrition.daysWithTarget} · lifts{" "}
-          {/* Nothing is scheduled outside the block, so "3/0" would read as a failure. */}
-          {training.sessionsPlanned > 0 ? `${training.sessionsDone}/${training.sessionsPlanned}` : training.sessionsDone}{" "}
-          · runs {running.runsDone}/{running.runsPlanned} · weigh-ins {review.weighIns.logged}/7
-        </p>
+        <RecentWeeks weeks={recentWeeks} />
       </div>
 
       <div className="grid grid-cols-2 gap-2">
         <Stat
-          label="Trend weight"
-          value={trend.deltaKg !== null ? `${trend.deltaKg > 0 ? "+" : ""}${trend.deltaKg.toFixed(2)} kg` : "—"}
-          hint={
-            trend.weeklyPctChange !== null
-              ? `${trend.weeklyPctChange.toFixed(2)}%/wk · band ${lossBand.low.toFixed(2)}-${lossBand.high.toFixed(2)} kg`
-              : "needs two weigh-ins"
-          }
-          tone={
-            trend.weeklyPctChange === null
-              ? undefined
-              : Math.abs(trend.weeklyPctChange) > 0.75
-                ? "var(--destructive)"
-                : Math.abs(trend.weeklyPctChange) < 0.25
-                  ? "var(--drift-amber)"
-                  : "var(--on-target)"
-          }
-        />
-        <Stat
-          label="Avg intake"
-          value={nutrition.avgKcal !== null ? `${Math.round(nutrition.avgKcal)}` : "—"}
-          hint={
-            nutrition.avgProteinG !== null
-              ? `${Math.round(nutrition.avgProteinG)}g protein · ${nutrition.daysLogged} days logged`
-              : "nothing logged"
-          }
-        />
-        <Stat
-          label="Adaptive TDEE"
-          value={energy.adaptiveTdee !== null ? `${Math.round(energy.adaptiveTdee)}` : "—"}
-          hint={
-            energy.adaptiveTdee !== null
-              ? `static ${Math.round(energy.staticTdee)}${energy.diverged ? " · diverged" : ""}${
-                  energy.estimateDaysExcluded > 0 ? ` · ${energy.estimateDaysExcluded} est. days excluded` : ""
-                }`
-              : energy.estimateDaysExcluded > 0
-                ? `needs 14 logged days · ${energy.estimateDaysExcluded} excluded as estimates`
-                : "needs 14 days of logging"
-          }
-          tone={energy.diverged ? "var(--drift-amber)" : undefined}
+          label="Week streak"
+          value={`${streak.current}`}
+          hint={`full weeks in a row · best ${streak.longest}`}
         />
         <Stat
           label="Hard sets"
           value={String(training.hardSets)}
-          hint={`${training.sessionsDone} sessions${training.skipped > 0 ? ` · ${training.skipped} skipped` : ""}`}
+          hint={training.skipped > 0 ? `${training.skipped} skipped` : "working sets this week"}
         />
         <Stat
           label="Running"
@@ -178,19 +145,26 @@ export function WeeklyReview({
           }
         />
         <Stat
-          label="Streaks"
-          value={`${review.diaryStreak.current}d`}
-          hint={`diary · best ${review.diaryStreak.longest}d · weigh-ins ${review.weighIns.streak.current}d`}
+          label="Trend weight"
+          value={trend.deltaKg !== null ? `${trend.deltaKg > 0 ? "+" : ""}${trend.deltaKg.toFixed(2)} kg` : "—"}
+          hint={
+            trend.weeklyPctChange !== null
+              ? `${trend.weeklyPctChange.toFixed(2)}%/wk · band ${lossBand.low.toFixed(2)}-${lossBand.high.toFixed(2)} kg`
+              : "needs two weigh-ins"
+          }
+          tone={
+            trend.weeklyPctChange === null
+              ? undefined
+              : Math.abs(trend.weeklyPctChange) > 0.75
+                ? "var(--destructive)"
+                : Math.abs(trend.weeklyPctChange) < 0.25
+                  ? "var(--drift-amber)"
+                  : "var(--on-target)"
+          }
         />
       </div>
 
       {/* Guardrail flags — red means stop, amber means drift */}
-      {energy.diverged && energy.divergenceKcal !== null && (
-        <p className="rounded-md border p-2 text-xs" style={{ borderColor: "var(--drift-amber)", color: "var(--drift-amber)" }}>
-          Adaptive and static TDEE differ by {Math.round(Math.abs(energy.divergenceKcal))} kcal. That usually means
-          logging has drifted, not that metabolism has.
-        </p>
-      )}
       {running.tooMuchHard && (
         <p className="rounded-md border p-2 text-xs" style={{ borderColor: "var(--drift-amber)", color: "var(--drift-amber)" }}>
           {Math.round(running.hardShare * 100)}% of running time was Z3+. Running the easy days too hard is the most
@@ -204,9 +178,8 @@ export function WeeklyReview({
       )}
       {training.fatigueFlagged.length > 0 && (
         <p className="rounded-md border p-2 text-xs" style={{ borderColor: "var(--destructive)", color: "var(--destructive)" }}>
-          e1RM falling on {training.fatigueFlagged.map((f) => f.exerciseName).join(", ")} while trend weight drops. On a
-          to-failure programme in a deficit that&apos;s the earliest honest signal the deficit, sleep or running is too
-          much.
+          e1RM falling on {training.fatigueFlagged.map((f) => f.exerciseName).join(", ")} while trend weight drops.
+          That&apos;s the earliest honest sign that recovery isn&apos;t keeping up with the training.
         </p>
       )}
 
@@ -252,14 +225,16 @@ export function WeeklyReview({
         </div>
       )}
 
-      {/* Next week's running */}
-      <div className="rounded-md border border-border p-3">
-        <p className="text-sm font-medium">Next week&apos;s running</p>
-        <p className="font-mono text-lg tabular-nums" style={{ color: "var(--on-target)" }}>
-          {running.nextWeek.suggestedKm.toFixed(1)} km
-        </p>
-        <p className="text-xs text-muted-foreground">{running.nextWeek.reason}</p>
-      </div>
+      {/* Next week's running — only once there's running to build on */}
+      {running.km > 0 && (
+        <div className="rounded-md border border-border p-3">
+          <p className="text-sm font-medium">Next week&apos;s running</p>
+          <p className="font-mono text-lg tabular-nums" style={{ color: "var(--on-target)" }}>
+            {running.nextWeek.suggestedKm.toFixed(1)} km
+          </p>
+          <p className="text-xs text-muted-foreground">{running.nextWeek.reason}</p>
+        </div>
+      )}
 
       {/* The three questions */}
       <div className="flex flex-col gap-3 rounded-md border border-border p-3">
@@ -283,46 +258,17 @@ export function WeeklyReview({
         ))}
       </div>
 
-      {/* Recommendation */}
-      {recommendation && (
-        <div className="flex flex-col gap-2 rounded-md border p-3" style={{ borderColor: "var(--on-target)" }}>
-          <p className="text-sm font-medium">Recommendation</p>
-          <p className="text-xs text-muted-foreground">{recommendation.message}</p>
-          {recommendation.deltaKcal !== 0 && recommendation.proposedKcal !== null && (
-            <p className="font-mono text-sm tabular-nums">
-              {Math.round(recommendation.currentKcal ?? 0)} → {Math.round(recommendation.proposedKcal)} kcal
-            </p>
-          )}
-          {review.saved?.adjustmentApplied && (
-            <p className="text-xs" style={{ color: "var(--on-target)" }}>
-              Adjustment already applied for this week.
-            </p>
-          )}
-        </div>
-      )}
-
       {message && <p className="text-xs text-muted-foreground">{message}</p>}
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void save(false)}
-          className="min-h-12 flex-1 rounded-md border border-border text-sm disabled:opacity-50"
-          style={{ touchAction: "manipulation" }}
-        >
-          {busy ? "Saving…" : "Save review"}
-        </button>
-        <button
-          type="button"
-          disabled={busy || !recommendation || recommendation.deltaKcal === 0}
-          onClick={() => void save(true)}
-          className="min-h-12 flex-1 rounded-md bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50"
-          style={{ touchAction: "manipulation" }}
-        >
-          Apply adjustment
-        </button>
-      </div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void save()}
+        className="min-h-12 rounded-md bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50"
+        style={{ touchAction: "manipulation" }}
+      >
+        {busy ? "Saving…" : "Save review"}
+      </button>
 
       <div className="flex gap-2">
         <Link

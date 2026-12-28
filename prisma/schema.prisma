@@ -229,7 +229,9 @@ model ProgressPhoto {
   pose     String
 }
 
-// ---------- Nutrition ----------
+// ---------- Nutrition (retired) ----------
+// Food logging was removed from the app. These models and TargetPeriod stay so the tables, and
+// what was logged in them, aren't dropped by the next migration. Nothing reads or writes them.
 
 model Food {
   id             String  @id @default(cuid())

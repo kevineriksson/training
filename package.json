@@ -10,8 +10,7 @@
     "test": "vitest run",
     "seed:demo": "tsx prisma/seed.ts",
     "fetch:exercises": "tsx scripts/fetch-exercise-library.mts",
-    "backup": "tsx scripts/backup.mts",
-    "import:foods": "tsx scripts/import-food-database.mts"
+    "backup": "tsx scripts/backup.mts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

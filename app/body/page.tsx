@@ -19,7 +19,7 @@ export default async function BodyPage() {
   const weeklyPctChange = delta && latest ? (delta / latest.trendKg) * 100 : null;
   const rateClass = weeklyPctChange !== null ? classifyRateOfLoss(weeklyPctChange) : null;
   const rateCopy: Record<string, { text: string; color: string }> = {
-    too_fast: { text: "Losing faster than the band — worth adding carbs back", color: "var(--destructive)" },
+    too_fast: { text: "Losing faster than the band", color: "var(--destructive)" },
     in_band: { text: "In the target band", color: "var(--on-target)" },
     too_slow: { text: "Slower than the band", color: "var(--drift-amber)" },
   };

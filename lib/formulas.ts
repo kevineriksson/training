@@ -1,35 +1,11 @@
 import { differenceInCalendarDays } from "date-fns";
 
 // ============================================================
-// §7.1 Energy
+// §7.1 Lean mass
 // ============================================================
 
 export function leanMassKg(weightKg: number, bodyFatPct: number): number {
   return weightKg * (1 - bodyFatPct / 100);
-}
-
-export function bmrMifflinMale(weightKg: number, heightCm: number, age: number): number {
-  return 10 * weightKg + 6.25 * heightCm - 5 * age + 5;
-}
-
-export function bmrKatchMcArdle(leanMassKgValue: number): number {
-  return 370 + 21.6 * leanMassKgValue;
-}
-
-export function tdeeStatic(bmr: number, activityMultiplier: number): number {
-  return bmr * activityMultiplier;
-}
-
-/**
- * From day 14: adaptive TDEE trusts real intake + observed weight trend over the static estimate.
- */
-export function adaptiveTdee(meanDailyKcalLast14d: number, trendWeightDeltaKg: number, days: number): number {
-  return meanDailyKcalLast14d + (trendWeightDeltaKg * 7700) / days;
-}
-
-export function tdeeDivergence(adaptive: number, staticEstimate: number): { deltaKcal: number; diverged: boolean } {
-  const deltaKcal = adaptive - staticEstimate;
-  return { deltaKcal, diverged: Math.abs(deltaKcal) > 300 };
 }
 
 // ============================================================
@@ -75,48 +51,6 @@ export function computeTrendWeight(entries: WeighInPoint[]): TrendPoint[] {
 }
 
 // ============================================================
-// §7.3 Macros
-// ============================================================
-
-export function targetKcal(adaptiveTdeeValue: number, deficitPct = 0.17): number {
-  return adaptiveTdeeValue * (1 - deficitPct);
-}
-
-export function proteinG(weightKg: number, multiplier = 2.2, floorMultiplier = 1.8): number {
-  return Math.max(weightKg * multiplier, weightKg * floorMultiplier);
-}
-
-export function fatG(weightKg: number, multiplier = 1.0, floorMultiplier = 0.6): number {
-  return Math.max(weightKg * multiplier, weightKg * floorMultiplier);
-}
-
-export function carbsG(kcal: number, proteinGValue: number, fatGValue: number): number {
-  return Math.max(0, (kcal - 4 * proteinGValue - 9 * fatGValue) / 4);
-}
-
-export interface CalorieCyclingResult {
-  trainingDayKcal: number;
-  restDayKcal: number;
-}
-
-/**
- * Same weekly total, shifted toward training days. `trainingBoostPct` is the fraction training
- * days run above the flat target; the rest-day figure is derived so the weekly total is unchanged.
- */
-export function calorieCycling(
-  flatTargetKcal: number,
-  trainingDaysPerWeek: number,
-  restDaysPerWeek: number,
-  trainingBoostPct = 0.05
-): CalorieCyclingResult {
-  const totalDays = trainingDaysPerWeek + restDaysPerWeek;
-  const trainingDayKcal = flatTargetKcal * (1 + trainingBoostPct);
-  const restDayKcal =
-    restDaysPerWeek === 0 ? trainingDayKcal : (flatTargetKcal * totalDays - trainingDayKcal * trainingDaysPerWeek) / restDaysPerWeek;
-  return { trainingDayKcal, restDayKcal };
-}
-
-// ============================================================
 // §7.4 Rate-of-loss guardrails
 // ============================================================
 
@@ -132,59 +66,6 @@ export function classifyRateOfLoss(weeklyPctChange: number): RateOfLossClass {
   if (magnitude > 0.75) return "too_fast";
   if (magnitude < 0.25) return "too_slow";
   return "in_band";
-}
-
-export interface AdjustmentInput {
-  rateClass: RateOfLossClass;
-  consecutiveTooSlowWeeks: number;
-  stepsAlreadyIncreased: boolean;
-  waistTrendDown: boolean;
-  currentKcal: number;
-  bmr: number;
-}
-
-export interface AdjustmentResult {
-  action: "add_carbs" | "hold" | "add_steps" | "subtract_kcal" | "hold_recomposition";
-  deltaKcal: number;
-  message: string;
-}
-
-const KCAL_FLOOR_MULTIPLIER = 1.1;
-
-export function applyKcalFloor(candidateKcal: number, bmr: number): number {
-  return Math.max(candidateKcal, bmr * KCAL_FLOOR_MULTIPLIER);
-}
-
-export function recommendAdjustment(input: AdjustmentInput): AdjustmentResult {
-  if (input.rateClass === "too_fast") {
-    return {
-      action: "add_carbs",
-      deltaKcal: applyKcalFloor(input.currentKcal + 150, input.bmr) - input.currentKcal,
-      message: "Losing faster than the band allows — adding 150 kcal of carbs to protect performance on a near-failure program.",
-    };
-  }
-  if (input.rateClass === "in_band") {
-    if (input.waistTrendDown && input.consecutiveTooSlowWeeks === 0) {
-      return { action: "hold", deltaKcal: 0, message: "On track — hold current targets." };
-    }
-    return { action: "hold", deltaKcal: 0, message: "On track — hold current targets." };
-  }
-  // too_slow
-  if (input.rateClass === "too_slow" && input.consecutiveTooSlowWeeks >= 2 && input.waistTrendDown) {
-    return {
-      action: "hold_recomposition",
-      deltaKcal: 0,
-      message: "Scale is flat but waist is down — recomposition is happening. Hold.",
-    };
-  }
-  if (input.rateClass === "too_slow" && input.consecutiveTooSlowWeeks >= 2) {
-    if (!input.stepsAlreadyIncreased) {
-      return { action: "add_steps", deltaKcal: 0, message: "Too slow for two weeks — add 2000 steps/day before cutting food." };
-    }
-    const newKcal = applyKcalFloor(input.currentKcal - 150, input.bmr);
-    return { action: "subtract_kcal", deltaKcal: newKcal - input.currentKcal, message: "Steps already increased — subtracting 150 kcal." };
-  }
-  return { action: "hold", deltaKcal: 0, message: "Hold — insufficient consecutive weeks to act." };
 }
 
 // ============================================================
@@ -323,42 +204,4 @@ export function classifyAcwr(acwrValue: number): AcwrBand {
 
 export function trainingLoad(sessionRpe: number, durationMinutes: number): number {
   return sessionRpe * durationMinutes;
-}
-
-// ============================================================
-// §7.8 Weekly adherence score (0-100)
-// ============================================================
-
-export interface AdherenceInput {
-  kcalWithinTargetRatio: number; // 0..1
-  proteinHitRatio: number; // 0..1
-  sessionsDone: number;
-  sessionsPlanned: number;
-  runsDone: number;
-  runsPlanned: number;
-  weighInsLogged: number;
-  weighInsExpected: number;
-  habitsCompletionRatio: number; // 0..1
-}
-
-const clampRatio = (n: number) => Math.max(0, Math.min(1, n));
-const safeRatio = (done: number, planned: number) => (planned <= 0 ? 1 : clampRatio(done / planned));
-
-export function adherenceScore(input: AdherenceInput): number {
-  const kcalPts = clampRatio(input.kcalWithinTargetRatio) * 25;
-  const proteinPts = clampRatio(input.proteinHitRatio) * 25;
-  const sessionsPts = safeRatio(input.sessionsDone, input.sessionsPlanned) * 20;
-  const runsPts = safeRatio(input.runsDone, input.runsPlanned) * 15;
-  const weighInPts = safeRatio(input.weighInsLogged, input.weighInsExpected) * 10;
-  const habitsPts = clampRatio(input.habitsCompletionRatio) * 5;
-  return kcalPts + proteinPts + sessionsPts + runsPts + weighInPts + habitsPts;
-}
-
-export type AdherenceBand = "dialled_in" | "solid" | "slipping" | "plan_not_problem";
-
-export function classifyAdherence(score: number): AdherenceBand {
-  if (score >= 85) return "dialled_in";
-  if (score >= 70) return "solid";
-  if (score >= 55) return "slipping";
-  return "plan_not_problem";
 }

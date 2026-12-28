@@ -1,44 +1,4 @@
-import { differenceInCalendarDays, parseISO } from "date-fns";
-
-// ============================================================
-// Streaks
-// ============================================================
-
-export interface Streak {
-  current: number;
-  longest: number;
-}
-
-/**
- * Counts consecutive days present in `dates`, ending at `today`. A gap breaks the current
- * streak; today being absent doesn't (the day isn't over yet) — the streak is measured from
- * the most recent logged day, so an unlogged today doesn't read as a broken habit until
- * tomorrow.
- */
-export function dayStreak(dates: string[], today: string): Streak {
-  if (dates.length === 0) return { current: 0, longest: 0 };
-
-  const unique = [...new Set(dates)].sort();
-  let longest = 1;
-  let run = 1;
-
-  for (let i = 1; i < unique.length; i++) {
-    const gap = differenceInCalendarDays(parseISO(unique[i]), parseISO(unique[i - 1]));
-    if (gap === 1) {
-      run++;
-    } else {
-      run = 1;
-    }
-    longest = Math.max(longest, run);
-  }
-
-  // The current streak only counts if it reaches today or yesterday.
-  const last = unique[unique.length - 1];
-  const daysSinceLast = differenceInCalendarDays(parseISO(today), parseISO(last));
-  const current = daysSinceLast <= 1 ? run : 0;
-
-  return { current, longest };
-}
+import { parseISO } from "date-fns";
 
 // ============================================================
 // Skip-reason patterns — "you skip 80% of Saturdays" beats any chart (§10.2)
@@ -153,39 +113,6 @@ export function nextWeekKm(previousWeekKm: number, weekIndex: number): WeeklyKmP
     suggestedKm: previousWeekKm * (1 + MAX_WEEKLY_KM_INCREASE),
     isDownWeek: false,
     reason: "Up to 10% more than last week.",
-  };
-}
-
-// ============================================================
-// Adherence component inputs, derived from what's actually logged
-// ============================================================
-
-export interface AdherenceCounts {
-  daysOnKcal: number;
-  daysWithTarget: number;
-  daysProteinHit: number;
-  sessionsDone: number;
-  sessionsPlanned: number;
-  runsDone: number;
-  runsPlanned: number;
-  weighInsLogged: number;
-  weighInsExpected: number;
-  habitsDone: number;
-  habitsPossible: number;
-}
-
-export function adherenceInputsFrom(counts: AdherenceCounts) {
-  const ratio = (done: number, total: number) => (total <= 0 ? 1 : Math.max(0, Math.min(1, done / total)));
-  return {
-    kcalWithinTargetRatio: ratio(counts.daysOnKcal, counts.daysWithTarget),
-    proteinHitRatio: ratio(counts.daysProteinHit, counts.daysWithTarget),
-    sessionsDone: counts.sessionsDone,
-    sessionsPlanned: counts.sessionsPlanned,
-    runsDone: counts.runsDone,
-    runsPlanned: counts.runsPlanned,
-    weighInsLogged: counts.weighInsLogged,
-    weighInsExpected: counts.weighInsExpected,
-    habitsCompletionRatio: ratio(counts.habitsDone, counts.habitsPossible),
   };
 }
 

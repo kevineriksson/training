@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Min-Max Tracker",
     short_name: "Min-Max",
-    description: "Training and nutrition tracker for The Min-Max Program",
+    description: "Training consistency tracker",
     start_url: "/",
     display: "standalone",
     background_color: "#0a0a0a",

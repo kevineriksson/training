@@ -14,7 +14,7 @@ build/
 .env.*
 !.env.example
 
-# program content belongs to its author; food DBs and exports stay local (see README)
+# program content belongs to its author; spreadsheets and exports stay local (see README)
 *.xlsx
 *.pdf
 

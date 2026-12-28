@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { estKcalRunning, paceSecPerKm, trainingLoad } from "@/lib/formulas";
-import { PROFILE } from "@/lib/nutrition-day";
+import { PROFILE } from "@/lib/profile";
 
 const RUN_TYPES = ["easy", "long", "tempo", "intervals", "recovery"] as const;
 type RunType = (typeof RUN_TYPES)[number];

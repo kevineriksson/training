@@ -1,7 +1,7 @@
 import { format, parseISO, subDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { acwr, classifyAcwr, hrMax, karvonenTargetHr } from "@/lib/formulas";
-import { PROFILE } from "@/lib/nutrition-day";
+import { PROFILE } from "@/lib/profile";
 import { HR_REST_BPM, weekStartFor } from "@/lib/review";
 import { RunsManager } from "@/components/runs-manager";
 

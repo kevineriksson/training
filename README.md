@@ -1,6 +1,6 @@
 # Min-Max Tracker
 
-A mobile-first, self-hosted training and nutrition tracker built around **The Min-Max Program (5x/week)**.
+A mobile-first, self-hosted training tracker with one priority: **training consistency**. Did you do the sessions your program asks for this week? Everything else is secondary.
 
 Single user, dark by default, designed to be used one-handed between sets in a gym with bad reception.
 
@@ -29,15 +29,14 @@ Then import your own purchased spreadsheet at `/settings/import`.
 | `npm run seed:demo -- --clear` | Wipe logged data (keeps the imported program) |
 | `npm run fetch:exercises` | Vendor the public-domain exercise library |
 | `npm run backup` | Timestamped `pg_dump` into `data/backups/` (keeps 14) |
-| `npm run import:foods -- [file.xlsx]` | Import a food-composition database (defaults to `export_foods.xlsx`) |
 
 ## Things worth remembering
 
 These are easy to forget and expensive to get wrong:
 
-- **Trend weight, never raw weight, drives every decision.** The scale is noisy; the 20% EMA is what the charts and the weekly adjustment read.
-- **Protein and lifting sessions are the two muscle-protective variables.** When something has to give, it isn't those.
-- **Adaptive TDEE beats calculated TDEE from day 14.** The formulas are a starting guess with a ±300 kcal error bar; real intake plus real trend change is the number to trust.
+- **Training consistency is the score.** Sessions done against sessions planned, per week (`lib/consistency.ts`). Runs and weigh-ins are shown but never scored.
+- **It counts sessions, not weekdays.** Moving a workout costs nothing, and a missed day never changes which workout is next. A skipped session isn't a done one.
+- **Read trend weight, never raw weight.** The scale is noisy; the 20% EMA is what the charts use.
 - **This program is low-volume by design.** The volume screen uses the program's own 2–8 hard sets per muscle band. Generic volume advice will be wrong here.
 - **Effort is the variable that matters most.** Log actual RIR honestly against the prescription, or the data is decorative.
 - **The scale can stall for two weeks with everything going right.** Waist and e1RM are the tiebreakers.
